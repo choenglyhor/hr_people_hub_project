@@ -1,241 +1,176 @@
--- ============================================================================
--- Project: HR & Payroll Management Portal (PeopleHub)
--- University: Western University - Year 3 CS - Advanced SQL Server Assignment
--- Database Engine: Microsoft SQL Server (T-SQL)
--- Script: seed.sql (Comprehensive Realistic Sample Data)
--- Default Login Credentials:
---   Admin:     Username = 'admin'      | Password = 'Password123!'
---   HR:        Username = 'hr_manager' | Password = 'Password123!'
---   HR 2:      Username = 'emily_hr'   | Password = 'Password123!'
---   Employee:  Username = 'john_dev'   | Password = 'Password123!'
---   Employee:  Username = 'sarah_eng'  | Password = 'Password123!'
--- ============================================================================
-
 USE HR_PeopleHub;
 GO
-
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
 SET NOCOUNT ON;
 
--- Clear previous data in correct foreign key order
-DELETE FROM dbo.AuditLogs;
-DELETE FROM dbo.Payroll;
-DELETE FROM dbo.LeaveRequests;
-DELETE FROM dbo.Attendance;
-DELETE FROM dbo.Users;
+IF NOT EXISTS (SELECT 1 FROM dbo.Departments WHERE DeptName = N'People Operations')
+    INSERT dbo.Departments(DeptName, Description) VALUES (N'People Operations', N'Human resources and employee services');
+IF NOT EXISTS (SELECT 1 FROM dbo.Departments WHERE DeptName = N'Engineering')
+    INSERT dbo.Departments(DeptName, Description) VALUES (N'Engineering', N'Product engineering and technology');
+IF NOT EXISTS (SELECT 1 FROM dbo.Departments WHERE DeptName = N'Finance')
+    INSERT dbo.Departments(DeptName, Description) VALUES (N'Finance', N'Finance and business operations');
 
--- Temporarily clear manager references
-UPDATE dbo.Departments SET ManagerID = NULL;
-DELETE FROM dbo.Employees;
-DELETE FROM dbo.Departments;
+IF NOT EXISTS (SELECT 1 FROM dbo.Employees WHERE Email = N'hr@peoplehub.test')
+BEGIN
+    INSERT dbo.Employees(FullName, Email, Phone, DeptID, JobTitle, HireDate, BaseSalary, LeaveBalance, Status)
+    VALUES (N'Harper Reed', N'hr@peoplehub.test', N'416-555-0101', (SELECT DeptID FROM dbo.Departments WHERE DeptName = N'People Operations'), N'HR Partner', '2022-04-11', 74000, 18, N'Active');
+END;
 
--- Reset Identifiers
-DBCC CHECKIDENT ('dbo.Departments', RESEED, 0);
-DBCC CHECKIDENT ('dbo.Employees', RESEED, 0);
-DBCC CHECKIDENT ('dbo.Users', RESEED, 0);
-DBCC CHECKIDENT ('dbo.Attendance', RESEED, 0);
-DBCC CHECKIDENT ('dbo.LeaveRequests', RESEED, 0);
-DBCC CHECKIDENT ('dbo.Payroll', RESEED, 0);
-DBCC CHECKIDENT ('dbo.AuditLogs', RESEED, 0);
-GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Employees WHERE Email = N'manager1@peoplehub.test')
+    INSERT dbo.Employees(FullName, Email, Phone, DeptID, JobTitle, HireDate, BaseSalary, LeaveBalance, Status)
+    VALUES (N'Jordan Lee', N'manager1@peoplehub.test', N'416-555-0102', (SELECT DeptID FROM dbo.Departments WHERE DeptName = N'Engineering'), N'Engineering Manager', '2020-06-01', 118000, 18, N'Active');
+IF NOT EXISTS (SELECT 1 FROM dbo.Employees WHERE Email = N'manager2@peoplehub.test')
+    INSERT dbo.Employees(FullName, Email, Phone, DeptID, JobTitle, HireDate, BaseSalary, LeaveBalance, Status)
+    VALUES (N'Riley Morgan', N'manager2@peoplehub.test', N'416-555-0103', (SELECT DeptID FROM dbo.Departments WHERE DeptName = N'Finance'), N'Finance Manager', '2021-02-15', 112000, 18, N'Active');
 
--- ============================================================================
--- 1. INSERT DEPARTMENTS
--- ============================================================================
-INSERT INTO dbo.Departments (DeptName, ManagerID)
-VALUES 
-    (N'Executive Leadership', NULL),          -- DeptID 1
-    (N'Human Resources & Talent', NULL),      -- DeptID 2
-    (N'Software Engineering', NULL),          -- DeptID 3
-    (N'Cloud Infrastructure & DevOps', NULL), -- DeptID 4
-    (N'Finance & Corporate Accounting', NULL),-- DeptID 5
-    (N'Product Management & UX', NULL);       -- DeptID 6
-GO
+DECLARE @People TABLE (FullName nvarchar(120), Email nvarchar(254), DeptName nvarchar(100), JobTitle nvarchar(100), HireDate date, Salary decimal(12,2), ManagerEmail nvarchar(254));
+INSERT @People VALUES
+(N'Avery Chen', N'staff1@peoplehub.test', N'Engineering', N'Software Developer', '2023-05-08', 82000, N'manager1@peoplehub.test'),
+(N'Noah Patel', N'staff2@peoplehub.test', N'Engineering', N'Data Analyst', '2024-01-15', 76000, N'manager1@peoplehub.test'),
+(N'Mia Wilson', N'staff3@peoplehub.test', N'Engineering', N'QA Analyst', '2024-09-09', 71000, N'manager1@peoplehub.test'),
+(N'Ethan Brown', N'staff4@peoplehub.test', N'Finance', N'Payroll Analyst', '2023-11-20', 78000, N'manager2@peoplehub.test'),
+(N'Sophia Davis', N'staff5@peoplehub.test', N'Finance', N'Financial Analyst', '2025-02-03', 73000, N'manager2@peoplehub.test'),
+(N'Liam Garcia', N'staff6@peoplehub.test', N'Finance', N'Operations Coordinator', '2025-07-14', 66000, N'manager2@peoplehub.test');
 
--- ============================================================================
--- 2. INSERT EMPLOYEES (12 Diverse Employees)
--- ============================================================================
-INSERT INTO dbo.Employees (
-    FullName, Email, Phone, DeptID, JobTitle, HireDate, BaseSalary, LeaveBalance, Status
+INSERT dbo.Employees(FullName, Email, DeptID, JobTitle, HireDate, BaseSalary, LeaveBalance, Status)
+SELECT p.FullName, p.Email, d.DeptID, p.JobTitle, p.HireDate, p.Salary, 18, N'Active'
+FROM @People p
+JOIN dbo.Departments d ON d.DeptName = p.DeptName
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Employees e WHERE e.Email = p.Email);
+
+UPDATE e SET ManagerEmpID = m.EmpID, DeptID = d.DeptID
+FROM dbo.Employees e
+JOIN @People p ON p.Email = e.Email
+JOIN dbo.Employees m ON m.Email = p.ManagerEmail
+JOIN dbo.Departments d ON d.DeptName = p.DeptName
+WHERE e.ManagerEmpID IS NULL;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Username = N'admin')
+    INSERT dbo.Users(EmpID, Username, Email, PasswordHash, Role, MustChangePassword)
+    VALUES (NULL, N'admin', N'admin@peoplehub.test', N'$2y$10$r0sGJsohN/vQd5dekqP9beRpL4Osf5F8Of22RS6x5qbuCFmRx7Q5q', N'Admin', 1);
+
+DECLARE @Accounts TABLE (Username nvarchar(60), Email nvarchar(254), Role nvarchar(20), EmployeeEmail nvarchar(254));
+INSERT @Accounts VALUES
+(N'hr', N'hr@peoplehub.test', N'HR', N'hr@peoplehub.test'),
+(N'manager1', N'manager1@peoplehub.test', N'Manager', N'manager1@peoplehub.test'),
+(N'manager2', N'manager2@peoplehub.test', N'Manager', N'manager2@peoplehub.test'),
+(N'staff1', N'staff1@peoplehub.test', N'Staff', N'staff1@peoplehub.test'),
+(N'staff2', N'staff2@peoplehub.test', N'Staff', N'staff2@peoplehub.test'),
+(N'staff3', N'staff3@peoplehub.test', N'Staff', N'staff3@peoplehub.test'),
+(N'staff4', N'staff4@peoplehub.test', N'Staff', N'staff4@peoplehub.test'),
+(N'staff5', N'staff5@peoplehub.test', N'Staff', N'staff5@peoplehub.test'),
+(N'staff6', N'staff6@peoplehub.test', N'Staff', N'staff6@peoplehub.test');
+
+INSERT dbo.Users(EmpID, Username, Email, PasswordHash, Role, MustChangePassword)
+SELECT e.EmpID, a.Username, a.Email,
+       N'$2y$10$r0sGJsohN/vQd5dekqP9beRpL4Osf5F8Of22RS6x5qbuCFmRx7Q5q', a.Role, 1
+FROM @Accounts a JOIN dbo.Employees e ON e.Email = a.EmployeeEmail
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Users u WHERE u.Username = a.Username);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.PayrollSettings WHERE SettingsID = 1)
+    INSERT dbo.PayrollSettings(SettingsID, StandardHoursPerMonth, OvertimeMultiplier, AllowanceRate, CurrencyCode)
+    VALUES (1, 160, 1.50, 0.05, 'CAD');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveTypes WHERE Code = N'ANNUAL')
+    INSERT dbo.LeaveTypes(Code, Name, IsPaid, DeductBalance, AnnualAllowance) VALUES (N'ANNUAL', N'Annual', 1, 1, 18);
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveTypes WHERE Code = N'SICK')
+    INSERT dbo.LeaveTypes(Code, Name, IsPaid, DeductBalance, AnnualAllowance) VALUES (N'SICK', N'Sick', 1, 0, 10);
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveTypes WHERE Code = N'PERSONAL')
+    INSERT dbo.LeaveTypes(Code, Name, IsPaid, DeductBalance, AnnualAllowance) VALUES (N'PERSONAL', N'Personal', 1, 1, 3);
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveTypes WHERE Code = N'UNPAID')
+    INSERT dbo.LeaveTypes(Code, Name, IsPaid, DeductBalance, AnnualAllowance) VALUES (N'UNPAID', N'Unpaid', 0, 0, NULL);
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveTypes WHERE Code = N'PARENTAL')
+    INSERT dbo.LeaveTypes(Code, Name, IsPaid, DeductBalance, AnnualAllowance) VALUES (N'PARENTAL', N'Parental', 1, 0, NULL);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Holidays WHERE HolidayDate = '2026-10-12')
+    INSERT dbo.Holidays(HolidayDate, HolidayName) VALUES ('2026-10-12', N'Thanksgiving');
+IF NOT EXISTS (SELECT 1 FROM dbo.Holidays WHERE HolidayDate = '2026-11-11')
+    INSERT dbo.Holidays(HolidayDate, HolidayName) VALUES ('2026-11-11', N'Remembrance Day');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxBrackets WHERE TaxYear = 2026 AND LowerLimit = 0)
+BEGIN
+    INSERT dbo.TaxBrackets(TaxYear, LowerLimit, UpperLimit, Rate) VALUES
+    (2026, 0, 55867, 0.150000),
+    (2026, 55867, 111733, 0.205000),
+    (2026, 111733, 173205, 0.260000),
+    (2026, 173205, 246752, 0.290000),
+    (2026, 246752, NULL, 0.330000);
+END;
+
+;WITH Dates AS (
+    SELECT CONVERT(date, '2026-10-01') AS WorkDate
+    UNION ALL SELECT DATEADD(day, 1, WorkDate) FROM Dates WHERE WorkDate < '2026-11-30'
 )
-VALUES 
-    -- 1. Executive
-    (N'Dr. Eleanor Vance', N'eleanor.vance@peoplehub.internal', N'+1 (519) 555-0101', 1, N'Chief Executive Officer', '2020-01-15', 16500.00, 25, 'Active'),
-    
-    -- 2. HR Management
-    (N'Marcus Holloway', N'marcus.holloway@peoplehub.internal', N'+1 (519) 555-0102', 2, N'Director of Human Resources', '2021-03-01', 9500.00, 20, 'Active'),
-    
-    -- 3. Engineering Lead
-    (N'Sophia Patel', N'sophia.patel@peoplehub.internal', N'+1 (519) 555-0103', 3, N'Principal Software Architect', '2021-06-15', 11200.00, 18, 'Active'),
-    
-    -- 4. Software Engineers
-    (N'Johnathan Doe', N'john.doe@peoplehub.internal', N'+1 (519) 555-0104', 3, N'Senior Backend Engineer', '2022-02-10', 7800.00, 14, 'Active'),
-    
-    -- 5. DevOps Lead
-    (N'Sarah Connor', N'sarah.connor@peoplehub.internal', N'+1 (519) 555-0105', 4, N'Lead Site Reliability Engineer', '2022-05-18', 8800.00, 16, 'Active'),
-    
-    -- 6. Finance Lead
-    (N'David Kim', N'david.kim@peoplehub.internal', N'+1 (519) 555-0106', 5, N'Senior Financial Controller', '2021-08-01', 8200.00, 19, 'Active'),
-    
-    -- 7. HR Staff
-    (N'Emily Watson', N'emily.watson@peoplehub.internal', N'+1 (519) 555-0107', 2, N'HR & Benefits Specialist', '2023-01-09', 5400.00, 15, 'Active'),
-    
-    -- 8. Engineering Staff
-    (N'Lucas Martinez', N'lucas.martinez@peoplehub.internal', N'+1 (519) 555-0108', 3, N'Full-Stack Developer', '2023-04-12', 6200.00, 17, 'Active'),
-    
-    -- 9. Product Lead
-    (N'Jessica Alba', N'jessica.alba@peoplehub.internal', N'+1 (519) 555-0109', 6, N'Head of Product Management', '2021-11-20', 9800.00, 18, 'Active'),
-    
-    -- 10. QA Engineer
-    (N'Michael Chen', N'michael.chen@peoplehub.internal', N'+1 (519) 555-0110', 3, N'QA Automation Specialist', '2023-07-03', 5800.00, 13, 'Active'),
-    
-    -- 11. Finance Staff
-    (N'Rachel Green', N'rachel.green@peoplehub.internal', N'+1 (519) 555-0111', 5, N'Senior Payroll Accountant', '2022-09-15', 5600.00, 16, 'Active'),
-    
-    -- 12. Systems Admin
-    (N'James Wilson', N'james.wilson@peoplehub.internal', N'+1 (519) 555-0112', 4, N'Systems & Network Administrator', '2023-10-01', 5900.00, 18, 'Active');
+INSERT dbo.Attendance(EmpID, WorkDate, CheckIn, CheckOut, OvertimeHours, OvertimeApproved, IsUnexcusedAbsence, Notes)
+SELECT e.EmpID, d.WorkDate,
+       CASE WHEN e.Email = N'staff6@peoplehub.test' AND d.WorkDate = '2026-10-22' THEN NULL ELSE '09:00' END,
+       CASE WHEN e.Email = N'staff6@peoplehub.test' AND d.WorkDate = '2026-10-22' THEN NULL ELSE '17:00' END,
+       CASE WHEN e.Email = N'staff1@peoplehub.test' AND d.WorkDate = '2026-10-05' THEN 2.00
+            WHEN e.Email = N'staff2@peoplehub.test' AND d.WorkDate = '2026-11-05' THEN 1.50 ELSE 0 END,
+       CASE WHEN e.Email = N'staff1@peoplehub.test' AND d.WorkDate = '2026-10-05' THEN 1 ELSE 0 END,
+       CASE WHEN e.Email = N'staff6@peoplehub.test' AND d.WorkDate = '2026-10-22' THEN 1 ELSE 0 END,
+       CASE WHEN e.Email = N'staff2@peoplehub.test' AND d.WorkDate = '2026-11-05' THEN N'Overtime awaiting approval' ELSE NULL END
+FROM Dates d
+CROSS JOIN dbo.Employees e
+WHERE e.Status = N'Active' AND e.DeletedAt IS NULL AND e.HireDate <= d.WorkDate
+  AND dbo.fn_WorkingDays(d.WorkDate, d.WorkDate) = 1
+  AND NOT EXISTS (SELECT 1 FROM dbo.Holidays h WHERE h.HolidayDate = d.WorkDate AND h.IsActive = 1)
+  AND NOT EXISTS (SELECT 1 FROM dbo.Attendance a WHERE a.EmpID = e.EmpID AND a.WorkDate = d.WorkDate)
+OPTION (MAXRECURSION 100);
+
+DECLARE @HrID int = (SELECT UserID FROM dbo.Users WHERE Username = N'hr');
+DECLARE @Staff1 int = (SELECT EmpID FROM dbo.Employees WHERE Email = N'staff1@peoplehub.test');
+DECLARE @Staff2 int = (SELECT EmpID FROM dbo.Employees WHERE Email = N'staff2@peoplehub.test');
+DECLARE @Staff3 int = (SELECT EmpID FROM dbo.Employees WHERE Email = N'staff3@peoplehub.test');
+DECLARE @Staff4 int = (SELECT EmpID FROM dbo.Employees WHERE Email = N'staff4@peoplehub.test');
+DECLARE @Staff5 int = (SELECT EmpID FROM dbo.Employees WHERE Email = N'staff5@peoplehub.test');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveRequests WHERE EmpID = @Staff1 AND StartDate = '2026-11-30')
+    INSERT dbo.LeaveRequests(EmpID, LeaveTypeID, StartDate, EndDate, DaysCount, Reason, Status)
+    SELECT @Staff1, LeaveTypeID, '2026-11-30', '2026-12-02', dbo.fn_WorkingDays('2026-11-30', '2026-12-02'), N'Family appointment', N'Pending'
+    FROM dbo.LeaveTypes WHERE Code = N'ANNUAL';
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveRequests WHERE EmpID = @Staff2 AND StartDate = '2026-10-26')
+BEGIN
+    INSERT dbo.LeaveRequests(EmpID, LeaveTypeID, StartDate, EndDate, DaysCount, Reason, Status)
+    SELECT @Staff2, LeaveTypeID, '2026-10-26', '2026-10-27', dbo.fn_WorkingDays('2026-10-26', '2026-10-27'), N'Fall break', N'Pending'
+    FROM dbo.LeaveTypes WHERE Code = N'ANNUAL';
+    UPDATE dbo.LeaveRequests SET Status = N'Approved', ReviewedBy = @HrID, ReviewedAt = SYSUTCDATETIME()
+    WHERE EmpID = @Staff2 AND StartDate = '2026-10-26' AND Status = N'Pending';
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveRequests WHERE EmpID = @Staff3 AND StartDate = '2026-11-16')
+BEGIN
+    INSERT dbo.LeaveRequests(EmpID, LeaveTypeID, StartDate, EndDate, DaysCount, Reason, Status)
+    SELECT @Staff3, LeaveTypeID, '2026-11-16', '2026-11-17', dbo.fn_WorkingDays('2026-11-16', '2026-11-17'), N'Cancelled trip', N'Pending'
+    FROM dbo.LeaveTypes WHERE Code = N'ANNUAL';
+    UPDATE dbo.LeaveRequests SET Status = N'Approved', ReviewedBy = @HrID, ReviewedAt = SYSUTCDATETIME()
+    WHERE EmpID = @Staff3 AND StartDate = '2026-11-16' AND Status = N'Pending';
+    UPDATE dbo.LeaveRequests SET Status = N'Cancelled', UpdatedAt = SYSUTCDATETIME()
+    WHERE EmpID = @Staff3 AND StartDate = '2026-11-16' AND Status = N'Approved';
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveRequests WHERE EmpID = @Staff4 AND StartDate = '2026-11-02')
+BEGIN
+    INSERT dbo.LeaveRequests(EmpID, LeaveTypeID, StartDate, EndDate, DaysCount, Reason, Status)
+    SELECT @Staff4, LeaveTypeID, '2026-11-02', '2026-11-03', dbo.fn_WorkingDays('2026-11-02', '2026-11-03'), N'Personal request', N'Pending'
+    FROM dbo.LeaveTypes WHERE Code = N'PERSONAL';
+    UPDATE dbo.LeaveRequests SET Status = N'Rejected', ReviewedBy = @HrID, ReviewedAt = SYSUTCDATETIME()
+    WHERE EmpID = @Staff4 AND StartDate = '2026-11-02' AND Status = N'Pending';
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.LeaveRequests WHERE EmpID = @Staff5 AND StartDate = '2026-11-18')
+BEGIN
+    INSERT dbo.LeaveRequests(EmpID, LeaveTypeID, StartDate, EndDate, DaysCount, Reason, Status)
+    SELECT @Staff5, LeaveTypeID, '2026-11-18', '2026-11-19', dbo.fn_WorkingDays('2026-11-18', '2026-11-19'), N'Unpaid personal leave', N'Pending'
+    FROM dbo.LeaveTypes WHERE Code = N'UNPAID';
+    UPDATE dbo.LeaveRequests SET Status = N'Approved', ReviewedBy = @HrID, ReviewedAt = SYSUTCDATETIME()
+    WHERE EmpID = @Staff5 AND StartDate = '2026-11-18' AND Status = N'Pending';
+END;
 GO
 
--- ============================================================================
--- 3. LINK DEPARTMENT MANAGERS
--- ============================================================================
-UPDATE dbo.Departments SET ManagerID = 1 WHERE DeptID = 1; -- Eleanor Vance -> Executive
-UPDATE dbo.Departments SET ManagerID = 2 WHERE DeptID = 2; -- Marcus Holloway -> HR
-UPDATE dbo.Departments SET ManagerID = 3 WHERE DeptID = 3; -- Sophia Patel -> Engineering
-UPDATE dbo.Departments SET ManagerID = 5 WHERE DeptID = 4; -- Sarah Connor -> DevOps
-UPDATE dbo.Departments SET ManagerID = 6 WHERE DeptID = 5; -- David Kim -> Finance
-UPDATE dbo.Departments SET ManagerID = 9 WHERE DeptID = 6; -- Jessica Alba -> Product
-GO
-
--- ============================================================================
--- 4. INSERT USERS (Bcrypt Password: 'Password123!')
--- Hash: $2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m
--- ============================================================================
-INSERT INTO dbo.Users (EmpID, Username, PasswordHash, Role)
-VALUES 
-    -- Admin Account (EmpID 1: Dr. Eleanor Vance)
-    (1, N'admin', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Admin'),
-    
-    -- HR Accounts
-    (2, N'hr_manager', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'HR'),
-    (7, N'emily_hr', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'HR'),
-    
-    -- Employee Accounts
-    (4, N'john_dev', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Employee'),
-    (5, N'sarah_eng', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Employee'),
-    (6, N'david_fin', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Employee'),
-    (8, N'lucas_dev', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Employee'),
-    (10, N'michael_qa', N'$2y$10$2DurwnfMwI895i1dLqtNDOeoOpZAaYtiGinM.xHMtHXC4wz80Uj3m', N'Employee');
-GO
-
--- ============================================================================
--- 5. INSERT ATTENDANCE (Recent Work Days with Overtime)
--- ============================================================================
-INSERT INTO dbo.Attendance (EmpID, WorkDate, CheckIn, CheckOut, OvertimeHours)
-VALUES 
-    -- Johnathan Doe (EmpID 4) - Regular and Overtime hours
-    (4, '2026-11-02', '08:55:00', '17:05:00', 0.00),
-    (4, '2026-11-03', '08:45:00', '19:15:00', 2.25),
-    (4, '2026-11-04', '09:00:00', '17:30:00', 0.50),
-    (4, '2026-11-05', '08:50:00', '20:00:00', 3.00),
-    (4, '2026-11-06', '08:55:00', '17:00:00', 0.00),
-    (4, '2026-11-09', '09:05:00', '17:10:00', 0.00),
-    (4, '2026-11-10', '08:40:00', '18:40:00', 1.50),
-    (4, '2026-11-11', '08:50:00', '17:00:00', 0.00),
-    (4, '2026-11-12', '08:52:00', '19:30:00', 2.50),
-    (4, '2026-11-13', '09:00:00', '17:00:00', 0.00),
-
-    -- Sarah Connor (EmpID 5) - Critical infrastructure on-call overtime
-    (5, '2026-11-02', '08:30:00', '17:30:00', 0.50),
-    (5, '2026-11-03', '08:40:00', '20:40:00', 3.75),
-    (5, '2026-11-04', '08:45:00', '17:15:00', 0.00),
-    (5, '2026-11-05', '08:30:00', '21:00:00', 4.00),
-    (5, '2026-11-06', '09:00:00', '17:00:00', 0.00),
-    (5, '2026-11-09', '08:30:00', '17:30:00', 0.50),
-    (5, '2026-11-10', '08:45:00', '18:45:00', 1.75),
-    (5, '2026-11-11', '08:35:00', '17:05:00', 0.00),
-    (5, '2026-11-12', '08:30:00', '19:30:00', 2.50),
-    (5, '2026-11-13', '08:50:00', '17:00:00', 0.00),
-
-    -- Sophia Patel (EmpID 3)
-    (3, '2026-11-09', '08:55:00', '17:15:00', 0.25),
-    (3, '2026-11-10', '08:45:00', '18:00:00', 1.00),
-    (3, '2026-11-11', '08:50:00', '17:00:00', 0.00),
-    (3, '2026-11-12', '09:00:00', '17:00:00', 0.00),
-    (3, '2026-11-13', '08:50:00', '17:30:00', 0.50),
-
-    -- Lucas Martinez (EmpID 8)
-    (8, '2026-11-09', '09:10:00', '17:10:00', 0.00),
-    (8, '2026-11-10', '09:00:00', '18:30:00', 1.50),
-    (8, '2026-11-11', '08:55:00', '17:00:00', 0.00),
-    (8, '2026-11-12', '08:45:00', '19:45:00', 2.75),
-    (8, '2026-11-13', '09:05:00', '17:05:00', 0.00),
-
-    -- Michael Chen (EmpID 10)
-    (10, '2026-11-09', '08:50:00', '17:00:00', 0.00),
-    (10, '2026-11-10', '08:55:00', '17:30:00', 0.50),
-    (10, '2026-11-11', '08:40:00', '19:00:00', 2.00),
-    (10, '2026-11-12', '08:50:00', '17:00:00', 0.00),
-    (10, '2026-11-13', '09:00:00', '17:00:00', 0.00);
-GO
-
--- ============================================================================
--- 6. INSERT LEAVE REQUESTS
--- ============================================================================
-INSERT INTO dbo.LeaveRequests (EmpID, LeaveType, StartDate, EndDate, DaysCount, Reason, Status, ReviewedBy, ReviewedDate)
-VALUES 
-    -- Johnathan Doe: Approved Annual Leave in October
-    (4, N'Annual', '2026-10-12', '2026-10-15', 4, N'Family vacation and personal recharge.', 'Approved', 2, '2026-10-05 14:30:00'),
-    
-    -- Johnathan Doe: Pending Sick Leave for next week
-    (4, N'Sick', '2026-11-20', '2026-11-20', 1, N'Scheduled dental surgery recovery.', 'Pending', NULL, NULL),
-    
-    -- Sarah Connor: Approved Casual Leave
-    (5, N'Casual', '2026-10-23', '2026-10-23', 1, N'Personal administrative appointment.', 'Approved', 2, '2026-10-20 09:15:00'),
-
-    -- Lucas Martinez: Pending Annual Leave
-    (8, N'Annual', '2026-11-25', '2026-11-27', 3, N'Attending regional tech developer symposium.', 'Pending', NULL, NULL),
-
-    -- David Kim: Approved Annual Leave
-    (6, N'Annual', '2026-10-01', '2026-10-02', 2, N'Annual personal health checkups.', 'Approved', 2, '2026-09-28 11:00:00'),
-
-    -- Michael Chen: Rejected Casual Leave
-    (10, N'Casual', '2026-11-04', '2026-11-06', 3, N'Short notice personal holiday.', 'Rejected', 2, '2026-11-02 16:00:00'),
-
-    -- James Wilson: Pending Annual Leave
-    (12, N'Annual', '2026-12-21', '2026-12-24', 4, N'Year-end winter family holiday.', 'Pending', NULL, NULL);
-GO
-
--- ============================================================================
--- 7. INSERT PREVIOUS MONTH PAYROLL (October 2026 - Finalized & Locked)
--- ============================================================================
-INSERT INTO dbo.Payroll (EmpID, PayMonth, PayYear, BaseSalary, Allowances, OvertimePay, Deductions, NetPay, IsLocked, GeneratedDate, GeneratedBy)
-VALUES 
-    (1, 10, 2026, 16500.00, 1320.00,   0.00, 2475.00, 15345.00, 1, '2026-10-31 17:00:00', 2),
-    (2, 10, 2026,  9500.00,  760.00,   0.00, 1425.00,  8835.00, 1, '2026-10-31 17:00:00', 2),
-    (3, 10, 2026, 11200.00,  896.00, 126.00, 1680.00, 10542.00, 1, '2026-10-31 17:00:00', 2),
-    (4, 10, 2026,  7800.00,  624.00, 438.75, 1170.00,  7692.75, 1, '2026-10-31 17:00:00', 2),
-    (5, 10, 2026,  8800.00,  704.00, 618.75, 1320.00,  8802.75, 1, '2026-10-31 17:00:00', 2),
-    (6, 10, 2026,  8200.00,  656.00,   0.00, 1230.00,  7626.00, 1, '2026-10-31 17:00:00', 2),
-    (7, 10, 2026,  5400.00,  432.00,   0.00,  810.00,  5022.00, 1, '2026-10-31 17:00:00', 2),
-    (8, 10, 2026,  6200.00,  496.00, 232.50,  930.00,  5998.50, 1, '2026-10-31 17:00:00', 2),
-    (9, 10, 2026,  9800.00,  784.00,   0.00, 1470.00,  9114.00, 1, '2026-10-31 17:00:00', 2),
-    (10, 10, 2026, 5800.00,  464.00, 108.75,  870.00,  5502.75, 1, '2026-10-31 17:00:00', 2),
-    (11, 10, 2026, 5600.00,  448.00,   0.00,  840.00,  5208.00, 1, '2026-10-31 17:00:00', 2),
-    (12, 10, 2026, 5900.00,  472.00,   0.00,  885.00,  5487.00, 1, '2026-10-31 17:00:00', 2);
-GO
-
--- ============================================================================
--- 8. INSERT INITIAL AUDIT LOGS
--- ============================================================================
-INSERT INTO dbo.AuditLogs (TableName, RecordID, Action, OldValue, NewValue, ChangedBy, ChangedDate)
-VALUES 
-    (N'Employees', 3, N'UPDATE_SALARY', N'10,500.00', N'11,200.00', N'admin', '2026-09-01 10:15:00'),
-    (N'Employees', 4, N'UPDATE_SALARY', N'7,200.00', N'7,800.00', N'hr_manager', '2026-09-15 14:22:00'),
-    (N'Employees', 5, N'UPDATE_SALARY', N'8,200.00', N'8,800.00', N'admin', '2026-10-01 09:30:00'),
-    (N'LeaveRequests', 1, N'APPROVE_LEAVE', N'Status: Pending | Balance Ded: 0', N'Status: Approved | Days Deducted: 4 (Type: Annual)', N'hr_manager', '2026-10-05 14:30:00'),
-    (N'Payroll', 102026, N'RUN_PAYROLL', NULL, N'Processed payroll for Month: 10/2026 by UserID: 2', N'hr_manager', '2026-10-31 17:00:00'),
-    (N'Payroll', 102026, N'LOCK_PAYROLL', N'IsLocked: 0', N'IsLocked: 1', N'hr_manager', '2026-10-31 17:05:00');
-GO
-
-PRINT 'HR_PeopleHub Seed Data Inserted Successfully.';
+PRINT N'PeopleHub demo seed completed. Demo password for all accounts: password (change at first sign-in).';
 GO

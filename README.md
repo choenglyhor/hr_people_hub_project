@@ -1,226 +1,188 @@
-# PeopleHub - Enterprise HR & Payroll Management Portal
-**Western University &bull; Year 3 Computer Science &bull; Advanced Relational Database Engineering**
-**Framework Edition: Laravel 11.x (with Dual-Engine Microsoft SQL Server & SQLite Support)**
+# PeopleHub
 
----
+PeopleHub is a Year 3 HR and payroll portal built around SQL Server business rules, a Laravel 11 REST API, and a React 18 single page frontend.
 
-## 1. Project Overview & Architecture
+## Stack
 
-**PeopleHub** is an enterprise-grade Human Resource & Payroll Management Portal built for an Advanced Relational Database Management Systems university assignment. The primary engineering focus is **Microsoft SQL Server (T-SQL)** database design normalized to **Third Normal Form (3NF)** with database-level business logic (Stored Procedures, Triggers, Views, and Constraints), paired with the modern **Laravel 11.x** web framework.
+- SQL Server and T-SQL are the source of truth for the schema, payroll rules, leave balance rules, auditing, and payroll locking.
+- Laravel 11 provides API business logic, Sanctum bearer tokens, validation, policies, and role middleware for database requests.
+- React 18, Vite, React Router, Tailwind CSS v4, and `fetch` provide the UI and page styling.
+- The schema is installed with `database/schema.sql`; Laravel migrations are not used for PeopleHub tables.
 
-### Technology Stack
-- **Framework:** Laravel 11.x (PHP 8.x)
-- **Database:** Microsoft SQL Server (T-SQL) with portable SQLite fallback engine
-- **ORM / Migrations:** Eloquent ORM + Native SQL Server DDL (`database/schema.sql`, `database/seed.sql`)
-- **Frontend / Templating:** Blade Templates, Modular CSS3 (CSS Grid & Flexbox, Slate `#1e293b` / Blue `#2563eb` theme), and Vanilla JavaScript (ES6+ with `fetch` API, client-side table filters, accessible modals, and `@media print` payslip styling)
-- **Testing:** PHPUnit / Laravel Feature Tests (17 tests, 70 assertions, 100% pass rate)
+## Role access
 
----
+| Capability | Admin | HR | Manager | Staff |
+|---|---:|---:|---:|---:|
+| Users and roles | Manage | — | — | — |
+| Employee records and salary | All | All | — | Own record |
+| Attendance | All | All | Direct reports | Own |
+| Leave review | All except own | All except own | Direct reports | — |
+| Draft payroll generation | — | Yes | — | — |
+| Payroll lock and unlock | Yes | — | — | — |
+| Payslips | All | All | Own | Own after lock |
+| Audit logs | All | Read | — | — |
 
-## 2. Database Engineering & T-SQL Business Logic
+API authorization is enforced server-side. The React sidebar only hides pages the API also protects. Salary edits and leave reviews reject self-actions.
 
-All database objects are defined in `/database/schema.sql` and fully seeded with realistic operational data in `/database/seed.sql`. A matching Laravel migration is provided in `database/migrations/2026_11_18_000001_create_peoplehub_schema.php`.
+## Project map
 
-### 2.1 Normalized Core Tables (3NF)
-1. **`Departments`**: `DeptID` (PK), `DeptName` (UNIQUE), `ManagerID` (FK &rarr; `Employees.EmpID`).
-2. **`Employees`**: `EmpID` (PK), `FullName`, `Email` (UNIQUE), `Phone`, `DeptID` (FK), `JobTitle`, `HireDate`, `BaseSalary` (`CHECK >= 0`), `LeaveBalance` (`CHECK >= 0`), `Status` (`CHECK IN ('Active', 'Inactive', 'Terminated', 'On Leave')`).
-3. **`Users`**: `UserID` (PK), `EmpID` (FK &rarr; `Employees.EmpID`), `Username` (UNIQUE), `PasswordHash` (Bcrypt), `Role` (`CHECK IN ('Admin', 'HR', 'Employee')`), `LastLogin`.
-4. **`Attendance`**: `AttID` (PK), `EmpID` (FK), `WorkDate`, `CheckIn`, `CheckOut`, `OvertimeHours` (`CHECK >= 0`), `UNIQUE (EmpID, WorkDate)`.
-5. **`LeaveRequests`**: `LeaveID` (PK), `EmpID` (FK), `LeaveType` (`CHECK IN ('Annual', 'Sick', 'Maternity', 'Paternity', 'Unpaid', 'Casual')`), `StartDate`, `EndDate`, `DaysCount` (`CHECK > 0`), `Reason`, `Status` (`CHECK IN ('Pending', 'Approved', 'Rejected')`), `ReviewedBy` (FK &rarr; `Users.UserID`), `ReviewedDate`.
-6. **`Payroll`**: `PayrollID` (PK), `EmpID` (FK), `PayMonth` (`CHECK 1..12`), `PayYear` (`CHECK >= 2000`), `BaseSalary`, `Allowances`, `OvertimePay`, `Deductions`, `NetPay`, `IsLocked`, `GeneratedDate`, `GeneratedBy` (FK), `UNIQUE (EmpID, PayMonth, PayYear)`.
-7. **`AuditLogs`**: `LogID` (PK), `TableName`, `RecordID`, `Action`, `OldValue`, `NewValue`, `ChangedBy`, `ChangedDate`.
+| Requirement | Files |
+|---|---|
+| 3NF tables, keys, checks, indexes, SQL functions, payroll procedures, triggers, and views | `database/schema.sql` |
+| Three departments, demo accounts, managers and staff, attendance, holidays, tax bands, and all leave statuses | `database/seed.sql` |
+| Database behavior checks and API authorization smoke-check instructions | `database/tests.sql`, `backend/tests/Feature/ApiAuthorizationTest.php` |
+| Bearer login, password change, throttling, and token revocation | `backend/app/Http/Controllers/Api/AuthController.php`, `backend/app/Http/Middleware/EnsureActiveAccount.php` |
+| Role checks and salary, leave, payroll, and user policies | `backend/app/Policies/`, `backend/app/Http/Middleware/RoleMiddleware.php` |
+| SQL Server user context for trigger audit attribution | `backend/app/Http/Middleware/SetSqlServerSessionContext.php` |
+| REST endpoints | `backend/routes/api.php`, `backend/app/Http/Controllers/Api/` |
+| Login, password, dashboard, employee, attendance, leave, payroll, payslip, and profile screens | `frontend/src/pages/` |
+| Shared navigation, dialogs, form fields, and page layout | `frontend/src/layout/ProtectedLayout.jsx`, `frontend/src/components/Common.jsx` |
+| Tailwind utilities, theme variables, and page design styles | `frontend/src/style.css`, `frontend/vite.config.js` |
+| Standalone React/Vite application and Laravel API entry point | `frontend/vite.config.js`, `frontend/index.html`, `backend/routes/web.php` |
 
----
-
-### 2.2 Database-Level Business Logic (Mandatory T-SQL Objects)
-
-#### A. Stored Procedure: `dbo.sp_GenerateMonthlyPayroll`
-Executes inside an ACID transaction block (`BEGIN TRANSACTION ... BEGIN TRY ... COMMIT TRANSACTION ... END TRY BEGIN CATCH ROLLBACK TRANSACTION; END CATCH`):
-- **Eligibility:** Filters for active employees (`Status = 'Active'`).
-- **Base Salary & Hourly Rate:** Calculates hourly wage = `BaseSalary / 160.0` (20 work days &times; 8 hrs).
-- **Overtime Pay:** Aggregates all approved `OvertimeHours` from `Attendance` for `@PayMonth` and `@PayYear`, paying at **1.5&times;** the hourly rate:
-  $$\text{OvertimePay} = \text{TotalOT} \times \left(\frac{\text{BaseSalary}}{160.0} \times 1.5\right)$$
-- **Standard Allowances:** Computes fixed standard stipends (housing & transportation) at 8% of base salary.
-- **Statutory Deductions:** 10% income tax + 5% social security/pension = 15%.
-- **Unpaid Leave Deductions:** Aggregates approved unpaid leave days taken in the period from `LeaveRequests` and deducts:
-  $$\text{UnpaidDeduction} = \left(\frac{\text{BaseSalary}}{22.0}\right) \times \text{UnpaidDays}$$
-- **Net Pay Calculation:**
-  $$\text{NetPay} = (\text{BaseSalary} + \text{Allowances} + \text{OvertimePay}) - \text{Deductions}$$
-- **ACID Upsert & Locking Safeguard:** If a payroll cycle is already marked `IsLocked = 1`, the procedure raises an error and halts. Otherwise, it updates existing drafts or inserts new records, logging the execution into `AuditLogs`.
-
-#### B. Trigger 1: `dbo.trg_AuditSalaryChange`
-- **Event:** `AFTER UPDATE` on `dbo.Employees`.
-- **Logic:** Detects if `UPDATE(BaseSalary)` occurred and `BaseSalary` actually changed.
-- **Action:** Inserts a tamper-proof record into `dbo.AuditLogs` with `OldValue = deleted.BaseSalary`, `NewValue = inserted.BaseSalary`, and `ChangedBy = SESSION_CONTEXT(N'CurrentUserName') / SYSTEM_USER`.
-
-#### C. Trigger 2: `dbo.trg_DeductLeaveOnApproval`
-- **Event:** `AFTER UPDATE` on `dbo.LeaveRequests`.
-- **Logic:** When `inserted.Status = 'Approved'` and `deleted.Status = 'Pending'`.
-- **Action:** Automatically subtracts `DaysCount` from `LeaveBalance` in `dbo.Employees` (for paid leave types) and creates a corresponding audit trail in `AuditLogs`.
-
-#### D. Views: `dbo.vw_EmployeeDirectory` & `dbo.vw_PayslipSummary`
-- Pre-joined, optimized views eliminating multi-table joins from application code, calculating years of service, manager names, gross pay, and month names.
-
----
-
-## 3. Laravel Web Architecture & Responding Blade Pages
-
-The portal provides an enterprise dashboard layout with a fixed Left Sidebar, Top Navigation Bar, Breadcrumbs, Flash Notification system, and client-side modals.
-
-### 3.1 Responding Blade Pages & UI Breakdown
-
-| Blade View | URL Route | Description & Key UI Features |
-| :--- | :--- | :--- |
-| `resources/views/auth/login.blade.php` | `/login` | Modern login card, CSRF protection, demo credential quick-fill pills (`admin`, `hr_manager`, `john_dev`). |
-| `resources/views/dashboard/admin.blade.php` | `/dashboard` (Admin/HR) | Metric KPI cards (Headcount, Pending Leaves, Monthly Payroll, Audit Logs), quick action buttons, pending leave review widget, recent attendance punches. |
-| `resources/views/dashboard/employee.blade.php` | `/dashboard` (Employee) | Personal leave balance tracker, today's live punch card (Clock In / Clock Out), recent leave applications with status badges, and latest payslip widget. |
-| `resources/views/employees/index.blade.php` | `/employees` | Complete employee directory with instant client-side search, department filter, "+ Add Employee" modal, "Edit Employee" modal, and deactivate action. |
-| `resources/views/attendance/index.blade.php` | `/attendance` | Dual-mode attendance console: Admin/HR manual attendance logging modal & comprehensive department punch logs; Employee personal punch history. |
-| `resources/views/leaves/index.blade.php` | `/leaves` | Interactive leave portal: "+ Apply Leave" modal with day counter, pending requests table with one-click **Approve** and **Reject** buttons for HR. |
-| `resources/views/payroll/index.blade.php` | `/payroll` | Comprehensive payroll engine: Month/Year selector, "Run Monthly Payroll" (executes stored procedure), "Lock Period", net payout totals, and payslip links. |
-| `resources/views/payslip/show.blade.php` | `/payslip/{id}` | Official itemized earnings statement formatted with `@media print` rules, university seal header, earnings breakdown, deductions, and signature blocks. |
-| `resources/views/audit/index.blade.php` | `/audit-logs` | Immutable audit trail table displaying table name, record ID, action (`UPDATE_SALARY`, `APPROVE_LEAVE`, etc.), old vs new value comparisons, and timestamps. |
-| `resources/views/profile/index.blade.php` | `/profile` | Employee self-service profile displaying immutable job/department/salary info, leave balance, and an editable personal phone/address form. |
-
----
-
-## 4. Directory Structure
+The repository keeps the three application layers in separate folders:
 
 ```text
-/hr_people_hub
-├── /app
-│   ├── /Http
-│   │   ├── /Controllers
-│   │   │   ├── AuthController.php          # Session login & logout
-│   │   │   ├── DashboardController.php     # Role-adaptive KPI dashboard
-│   │   │   ├── EmployeeController.php      # Employee CRUD & salary adjustment
-│   │   │   ├── AttendanceController.php    # Clock-in/out & HR manual logs
-│   │   │   ├── LeaveController.php         # Leave requests & approval triggers
-│   │   │   ├── PayrollController.php       # Stored procedure execution & locking
-│   │   │   ├── PayslipController.php       # Itemized printable payslip
-│   │   │   ├── AuditLogController.php      # SQL audit trail viewer
-│   │   │   └── ProfileController.php       # Employee self-service profile
-│   │   └── /Middleware
-│   │       └── RoleMiddleware.php          # Role-Based Access Control (Admin/HR/Employee)
-│   └── /Models
-│       ├── User.php                        # Auth & role checking
-│       ├── Employee.php                    # Employee profile & relationships
-│       ├── Department.php                  # Department & Manager mapping
-│       ├── Attendance.php                  # Daily punches & overtime
-│       ├── LeaveRequest.php                # Leave requests & status
-│       ├── Payroll.php                     # Monthly compensation records
-│       └── AuditLog.php                    # Immutable audit records
-├── /bootstrap
-│   └── app.php                             # Middleware aliases & routing setup
-├── /database
-│   ├── /migrations
-│   │   └── 2026_11_18_000001_create_peoplehub_schema.php  # 3NF schema migration
-│   ├── /seeders
-│   │   └── DatabaseSeeder.php              # Comprehensive seeder
-│   ├── schema.sql                          # Standalone T-SQL (Tables, Views, Triggers, SP)
-│   └── seed.sql                            # Standalone T-SQL seed script
-├── /public
-│   └── /assets
-│       ├── /css/style.css                  # Enterprise slate theme + @media print
-│       └── /js/app.js                      # Modal management, search & live clock
-├── /resources
-│   └── /views
-│       ├── /layouts/app.blade.php          # Base layout (Header + Sidebar + Content)
-│       ├── /partials                       # header.blade.php, sidebar.blade.php, footer.blade.php
-│       ├── /auth/login.blade.php           # Login page
-│       ├── /dashboard                      # admin.blade.php & employee.blade.php
-│       ├── /employees/index.blade.php      # Directory & CRUD modals
-│       ├── /attendance/index.blade.php     # Clock-in & manual logging
-│       ├── /leaves/index.blade.php         # Leave requests & approvals
-│       ├── /payroll/index.blade.php        # Stored procedure payroll runner
-│       ├── /payslip/show.blade.php         # Printable payslip
-│       ├── /audit/index.blade.php          # Audit trail viewer
-│       └── /profile/index.blade.php        # Personal profile
-├── /routes
-│   └── web.php                             # 28 authenticated & role-gated routes
-├── /tests
-│   └── /Feature
-│       └── PeopleHubTest.php               # 17 Feature tests (100% pass)
-└── /legacy_standalone                      # Archived standalone PHP version
+hr_people_hub/
+├── backend/    Laravel API and configuration
+├── frontend/   React 18 source, Vite config, and build output
+└── database/   SQL Server schema, seed, and test scripts
 ```
 
----
+The React UI and page styling live in `frontend/`. The Laravel backend contains API routes, authorization, validation, and business logic that requests or updates data through the SQL Server schema in `database/`. The inactive Blade and standalone PHP UI copies have been removed from the backend.
 
-## 5. Setup & Running Instructions
+## Frontend pages
 
-### 5.1 Quick Start (Zero-Setup SQLite Engine)
-The project is pre-configured with a zero-setup SQLite database so you can test it immediately:
+| URL | Page file |
+|---|---|
+| `/login` | `frontend/src/pages/LoginPage.jsx` |
+| `/logout` | `frontend/src/pages/LogoutPage.jsx` |
+| `/change-password` | `frontend/src/pages/ChangePasswordPage.jsx` |
+| `/` | `frontend/src/pages/DashboardPage.jsx` |
+| `/employees`, `/attendance`, `/leaves`, `/payroll`, `/payslip`, `/audit-logs`, `/users`, `/team` | `frontend/src/pages/ResourcePage.jsx` |
+| `/payroll/run/:id` | `frontend/src/pages/PayrollRunPage.jsx` |
+| `/payslip/:id` | `frontend/src/pages/PayslipPage.jsx` |
+| `/profile` | `frontend/src/pages/ProfilePage.jsx` |
 
-```bash
-# 1. Start the Laravel development server
-php artisan serve
-```
-Open your browser to: **[http://localhost:8000](http://localhost:8000)**
+The shared navigation opens `/logout`, which revokes the API token, displays a signed-out confirmation, and links back to `/login`.
 
-To refresh and re-seed the database at any time:
-```bash
-php artisan migrate:fresh --seed
-```
+## Requirements
 
-### 5.2 Running with Microsoft SQL Server
-To connect the Laravel application directly to your Microsoft SQL Server instance:
-1. Open `.env` and configure:
-```env
-DB_CONNECTION=sqlsrv
-DB_HOST=127.0.0.1
-DB_PORT=1433
-DB_DATABASE=HR_PeopleHub
-DB_USERNAME=sa
-DB_PASSWORD=YourStrongPasswordHere
-```
-2. In SQL Server Management Studio (SSMS) or Azure Data Studio, execute `database/schema.sql` and `database/seed.sql`.
-3. In Laravel, running `php artisan serve` will now directly invoke SQL Server T-SQL stored procedures and triggers!
+- PHP 8.2+, Composer, Node.js 18+, SQL Server 2019+ (or Azure SQL), and the PHP `pdo_sqlsrv` driver.
+- A SQL Server account with permission to create `HR_PeopleHub` for the first schema install. The LocalDB setup below uses your Windows account.
+- To use a different database name, update the database name in the first part of `database/schema.sql` and `DB_DATABASE` in `backend/.env`.
 
----
+## Setup
 
-## 6. Default Demo Credentials
+1. Install PHP dependencies and prepare the environment:
 
-All test accounts use the password: **`Password123!`**
+   ```powershell
+   Set-Location backend
+   composer install
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   php artisan key:generate
+   Set-Location ..
+   ```
 
-| Username | Role | Full Name | Department / Access Level |
-| :--- | :--- | :--- | :--- |
-| **`admin`** | **Admin** | Dr. Eleanor Vance | Chief Executive Officer (Full System Access) |
-| **`hr_manager`** | **HR** | Marcus Holloway | Director of Human Resources (CRUD & Approvals) |
-| **`emily_hr`** | **HR** | Emily Watson | HR & Benefits Specialist |
-| **`john_dev`** | **Employee** | Johnathan Doe | Senior Backend Engineer (Self-Service) |
-| **`sarah_eng`** | **Employee** | Sarah Connor | Lead Site Reliability Engineer (Self-Service) |
-| **`david_fin`** | **Employee** | David Kim | Senior Financial Controller |
+2. Set SQL Server connection details in `backend/.env`:
 
----
+   ```env
+   DB_CONNECTION=sqlsrv
+   DB_HOST=(localdb)\MSSQLLocalDB
+   DB_PORT=
+   DB_DATABASE=HR_PeopleHub
+   DB_USERNAME=
+   DB_PASSWORD=
+   DB_ENCRYPT=no
+   DB_TRUST_SERVER_CERTIFICATE=true
+   ```
 
-## 7. Verification & Automated Test Results
+   These values use the **Server Name** `(localdb)\MSSQLLocalDB` and Windows Authentication shown in the SSMS connection dialog. Use this stable LocalDB alias, not the generated **Instance Name** value such as `LOCALDB#D20671A3`. Run Laravel under the same Windows account that owns the LocalDB instance. LocalDB is a local transport rather than a remote TLS endpoint, so set `DB_ENCRYPT=no`; if LocalDB is stopped, start it with `sqllocaldb start MSSQLLocalDB`. The screenshot is connected to `master`; the app targets `HR_PeopleHub`, created by `database/schema.sql`.
 
-Execute the Laravel test suite with:
-```bash
-php artisan test
-```
+   For the XAMPP PHP 8.3.36 thread-safe x64 runtime used by this workspace, PHP also needs Microsoft `PDO_SQLSRV` 5.13.3. The Microsoft ODBC Driver 17 is installed. Use the matching Windows DLL `php_pdo_sqlsrv_83_ts_x64.dll` in `C:\xampp\php\ext`, add `extension=php_pdo_sqlsrv_83_ts_x64.dll` to `C:\xampp\php\php.ini`, and restart `php artisan serve`. Confirm with `php -m | findstr /I pdo_sqlsrv`. Driver 5.14 doesn't support PHP 8.3; use 5.13.3 for this PHP version. See [Microsoft's Windows installation guide](https://learn.microsoft.com/en-us/sql/connect/php/windows-install?view=sql-server-ver17).
 
-**Test Results:**
+3. Run `database/schema.sql`, then `database/seed.sql` in SQL Server Management Studio or with `sqlcmd`. The schema script targets a fresh database. Re-run neither script against a database containing data you need to keep. For LocalDB from PowerShell, run these commands from the project root:
+
+   ```powershell
+   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -i ".\database\schema.sql"
+   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -i ".\database\seed.sql"
+   ```
+
+   If `HR_PeopleHub` was created with the older `dbo.PersonalAccessTokens` name, update it for Sanctum with:
+
+   ```powershell
+   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -d HR_PeopleHub -i ".\database\fix_sanctum_tokens.sql"
+   ```
+
+   If demo users seeded with an older release cannot sign in with the temporary password, repair only accounts that still have the old seed hash and are marked for a first password change:
+
+   ```powershell
+   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -d HR_PeopleHub -i ".\database\fix_demo_passwords.sql"
+   ```
+
+   If the schema run fails on a brand-new install, it may leave a partial database. Delete that partial `HR_PeopleHub` database only if it contains no data you need, then run the schema and seed commands again. The schema script isn't a migration and can't be rerun over partially created tables.
+
+4. Start the backend in one terminal:
+
+   ```powershell
+   Set-Location backend
+   php artisan serve
+   ```
+
+5. Start the separate frontend in another terminal. Tailwind is installed with the frontend dependencies:
+
+   ```powershell
+   Set-Location frontend
+   npm install
+   npm run dev
+   ```
+
+   Open `http://127.0.0.1:5173`. Vite proxies `/api` requests to Laravel at `http://127.0.0.1:8000`.
+
+### Production frontend
+
+From `frontend/`, run `npm run build`; Vite and the Tailwind plugin compile the page styles into `frontend/dist`. Serve that directory as the static frontend and route `/api` to Laravel. If the API uses another origin, set `VITE_API_BASE_URL` before building.
+
+## Demo accounts
+
+All seeded accounts use the temporary password `password` and have `MustChangePassword` enabled. Sign in and choose a new password of at least 12 characters.
+
+| Username | Role | Linked employee |
+|---|---|---|
+| `admin` | Admin | None |
+| `hr` | HR | Harper Reed |
+| `manager1` | Manager | Jordan Lee |
+| `manager2` | Manager | Riley Morgan |
+| `staff1` | Staff | Avery Chen |
+| `staff2` | Staff | Noah Patel |
+| `staff3` | Staff | Mia Wilson |
+| `staff4` | Staff | Ethan Brown |
+| `staff5` | Staff | Sophia Davis |
+| `staff6` | Staff | Liam Garcia |
+
+The seed script assigns staff1–staff3 to manager1 and staff4–staff6 to manager2. HR, the managers, and staff have linked employee records.
+
+## SQL business rules
+
+- `fn_WorkingDays` counts weekdays and subtracts active holidays. `fn_CalcIncomeTax` applies progressive tax bands. `fn_GetSalaryOn` resolves historical salary for a date.
+- `sp_GenerateMonthlyPayroll` uses a transaction and `sp_getapplock`, replaces only draft runs, prorates employment periods, pays approved overtime only, and floors net pay at zero.
+- `sp_LockPayroll` and `sp_UnlockPayroll` require a reason and audit each state change. Triggers reject attendance and payroll edits for locked months.
+- Leave triggers reject overlapping pending/approved requests, reject approvals beyond the available balance, deduct on approval, and restore on cancellation.
+- Employee triggers audit salary, department, title, and status changes and maintain salary history. User role changes are audited.
+
+## Checks
+
+Run `database/tests.sql` after schema and seed installation to check proration, leave working days and balance transitions, overlap rejection, salary history, overtime approval, payroll totals, net pay flooring, and locked-run behavior. From `backend/`, run `php artisan test --filter=ApiAuthorizationTest` against the seeded SQL Server database for Staff salary isolation, manager report boundaries, HR payroll locking, and unauthenticated access.
+
+Example API calls use JSON and bearer tokens:
+
 ```text
-   PASS  Tests\Feature\PeopleHubTest
-  ✓ root redirects to login
-  ✓ login page renders cleanly
-  ✓ invalid login fails
-  ✓ admin authentication and dashboard
-  ✓ employee self service dashboard
-  ✓ employee cannot access employee management
-  ✓ admin can view employee directory
-  ✓ salary modification generates audit log
-  ✓ leave approval deducts employee leave balance
-  ✓ leave rejection
-  ✓ employee attendance clock in and out
-  ✓ hr manual attendance entry
-  ✓ payroll run and printable payslip
-  ✓ payroll period locking
-  ✓ audit logs viewer
-  ✓ employee profile update
-  ✓ user logout
-
-  Tests:    17 passed (70 assertions)
-  Duration: 1.86s
+POST /api/login
+GET  /api/me
+POST /api/password
+GET  /api/employees
+GET  /api/leaves
+POST /api/payroll/generate
 ```
+
+Invalid input and SQL rule conflicts return `422`; unauthenticated requests return `401`; unauthorized roles or records return `403`.
