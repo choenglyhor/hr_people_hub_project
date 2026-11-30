@@ -2,7 +2,8 @@ export const tokenKey = 'peoplehub-token';
 
 export async function api(path, options = {}) {
   const token = localStorage.getItem(tokenKey);
-  const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers };
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = { Accept: 'application/json', ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}), ...options.headers };
   if (token) headers.Authorization = `Bearer ${token}`;
   const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
   let response;

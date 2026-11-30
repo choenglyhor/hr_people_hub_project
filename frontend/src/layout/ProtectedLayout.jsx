@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../app/contexts.jsx';
+import { useApp, useAuth } from '../app/contexts.jsx';
+import { api } from '../api/client.js';
+import AvatarPicker, { UserAvatar } from '../components/AvatarPicker.jsx';
 
 export const roleLinks = {
   Admin: [
@@ -24,7 +26,8 @@ export const roleLinks = {
 };
 
 export default function ProtectedLayout() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
+  const { notify } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const [drawer, setDrawer] = useState(false);
@@ -33,7 +36,9 @@ export default function ProtectedLayout() {
   const displayName = user.employee?.FullName || user.Username;
   useEffect(() => {
     if (!profileMenu) return undefined;
-    const closeMenu = (event) => { if (!event.target.closest('.profile-menu-wrap')) setProfileMenu(false); };
+    const closeMenu = (event) => {
+      if (!event.target.closest('.profile-menu-wrap') && !event.target.closest('.avatar-crop-backdrop')) setProfileMenu(false);
+    };
     const closeOnEscape = (event) => { if (event.key === 'Escape') setProfileMenu(false); };
     document.addEventListener('pointerdown', closeMenu);
     document.addEventListener('keydown', closeOnEscape);
@@ -42,6 +47,13 @@ export default function ProtectedLayout() {
   if (user.MustChangePassword && location.pathname !== '/change-password') return <Navigate to="/change-password" replace />;
   const links = roleLinks[user.Role] || roleLinks.Staff;
   function signOut() { navigate('/logout'); }
+  async function uploadAvatar(file) {
+    const body = new FormData();
+    body.append('avatar', file, 'profile.jpg');
+    const data = await api('/profile/avatar', { method: 'POST', body });
+    setUser((current) => ({ ...current, AvatarUrl: data.user.AvatarUrl }));
+    notify('Profile photo updated.');
+  }
   return (
     <div className="app-shell">
       <button className="scrim" aria-label="Close navigation" hidden={!drawer} onClick={() => setDrawer(false)} />
@@ -64,11 +76,11 @@ export default function ProtectedLayout() {
             <button className="icon-button notification-button" aria-label="Open leave requests" title="Leave requests" onClick={() => navigate('/leaves')}>♧<span className="notification-dot" /></button>
             <div className="profile-menu-wrap">
               <button className={`profile-trigger ${profileMenu ? 'profile-trigger-open' : ''}`} aria-expanded={profileMenu} aria-haspopup="menu" onClick={() => setProfileMenu((open) => !open)}>
-                <div className="avatar">{displayName.slice(0, 1).toUpperCase()}</div><div className="user-chip-copy"><strong>{displayName}</strong><span>{user.Role}</span></div><span className="profile-chevron" aria-hidden="true">⌄</span>
+                <UserAvatar name={displayName} src={user.AvatarUrl} className="avatar-header" /><div className="user-chip-copy"><strong>{displayName}</strong><span>{user.Role}</span></div><span className="profile-chevron" aria-hidden="true">⌄</span>
               </button>
               {profileMenu && <>
                 <div className="profile-menu" role="menu">
-                  <div className="profile-menu-identity"><div className="avatar avatar-large">{displayName.slice(0, 1).toUpperCase()}</div><div><strong>{displayName}</strong><span>{user.Email || user.Username}</span></div></div>
+                  <div className="profile-menu-identity"><UserAvatar name={displayName} src={user.AvatarUrl} className="avatar-large" /><div className="profile-menu-identity-copy"><strong>{displayName}</strong><span>{user.Email || user.Username}</span><AvatarPicker compact onUpload={uploadAvatar} /></div></div>
                   <Link role="menuitem" to="/profile" onClick={() => setProfileMenu(false)}><span>♙</span>My Profile</Link>
                   <div className="profile-menu-theme"><span>☾</span><span>Dark Mode</span><ThemeToggle compact /></div>
                   <Link role="menuitem" to="/change-password" onClick={() => setProfileMenu(false)}><span>▣</span>Change Password</Link>

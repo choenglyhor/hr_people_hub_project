@@ -5,6 +5,7 @@
 /frontend/dist
 /backend/public/hot
 /backend/public/storage
+/backend/public/avatars
 /backend/storage/*.key
 /backend/vendor
 /.env

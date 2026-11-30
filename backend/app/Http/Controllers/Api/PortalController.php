@@ -142,6 +142,18 @@ class PortalController extends Controller
         return response()->json(['user' => $this->profilePayload($user->fresh())]);
     }
 
+    public function updateAvatar(Request $request)
+    {
+        $request->validate([
+            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $user = $request->user();
+        $request->file('avatar')->storePubliclyAs('users', "{$user->UserID}.jpg", 'avatars');
+
+        return response()->json(['user' => $this->profilePayload($user)]);
+    }
+
     private function profilePayload(User $user): array
     {
         $employee = $user->employee;
@@ -165,6 +177,7 @@ class PortalController extends Controller
             'EmpID' => $user->EmpID,
             'Username' => $user->Username,
             'Email' => $user->Email,
+            'AvatarUrl' => $user->AvatarUrl,
             'Role' => $user->Role,
             'IsActive' => (bool) $user->IsActive,
             'MustChangePassword' => (bool) $user->MustChangePassword,

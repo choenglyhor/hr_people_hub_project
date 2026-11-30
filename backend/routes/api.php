@@ -19,6 +19,7 @@ Route::middleware(['auth:sanctum', 'active', \App\Http\Middleware\SetSqlServerSe
         Route::get('/dashboard', [PortalController::class, 'dashboard']);
         Route::get('/profile', [PortalController::class, 'profile']);
         Route::put('/profile', [PortalController::class, 'updateProfile']);
+        Route::post('/profile/avatar', [PortalController::class, 'updateAvatar']);
         Route::get('/departments', [PortalController::class, 'departments'])->middleware('role:Admin,HR');
         Route::get('/leave-types', [LeaveController::class, 'types']);
 

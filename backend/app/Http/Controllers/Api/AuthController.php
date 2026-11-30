@@ -112,6 +112,7 @@ class AuthController extends Controller
             'EmpID' => $user->EmpID,
             'Username' => $user->Username,
             'Email' => $user->Email,
+            'AvatarUrl' => $user->AvatarUrl,
             'Role' => $user->Role,
             'MustChangePassword' => (bool) $user->MustChangePassword,
             'employee' => $user->employee ? [
