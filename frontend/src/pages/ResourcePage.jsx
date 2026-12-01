@@ -5,6 +5,7 @@ import { api } from "../api/client.js";
 import {
     attendanceFields,
     ConfirmModal,
+    EmployeeDetailModal,
     employeeFields,
     FormModal,
     leaveFields,
@@ -29,6 +30,8 @@ export default function ResourcePage({ kind }) {
     const [searchInput, setSearchInput] = useState(routeSearch);
     const [page, setPage] = useState(1);
     const [modal, setModal] = useState(null);
+    const [employeeDetail, setEmployeeDetail] = useState(null);
+    const [detailLoading, setDetailLoading] = useState(false);
     const [departments, setDepartments] = useState([]);
     const [leaveTypes, setLeaveTypes] = useState([]);
 
@@ -150,6 +153,18 @@ export default function ResourcePage({ kind }) {
                 setModal({ type: "confirm", action: actionName, row });
                 return;
             }
+            if (actionName === "delete-employee") {
+                setModal({ type: "confirm", action: "employee-delete", row });
+                return;
+            }
+            if (actionName === "employee-detail") {
+                setEmployeeDetail(null);
+                setDetailLoading(true);
+                const data = await api(`/employees/${row.EmpID}`);
+                setEmployeeDetail(data.employee);
+                setDetailLoading(false);
+                return;
+            }
             if (actionName === "edit") {
                 await openForm("edit", row);
                 return;
@@ -167,6 +182,7 @@ export default function ResourcePage({ kind }) {
                 return;
             }
         } catch (failure) {
+            setDetailLoading(false);
             notify(failure.message, "error");
         }
     }
@@ -188,6 +204,7 @@ export default function ResourcePage({ kind }) {
 
     async function confirmAction() {
         const confirmation = modal;
+        let employeeWasDeleted = false;
         try {
             if (confirmation.action === "generate") {
                 await api("/payroll/generate", {
@@ -220,9 +237,17 @@ export default function ResourcePage({ kind }) {
                         ? "Account deactivated and tokens revoked."
                         : "Account activated.",
                 );
+            } else if (confirmation.action === "employee-delete") {
+                await api(`/employees/${confirmation.row.EmpID}`, {
+                    method: "DELETE",
+                });
+                employeeWasDeleted = true;
+                notify("Employee removed from the directory; linked access was disabled.");
             }
             setModal(null);
-            load();
+            if (employeeWasDeleted && rows.length === 1 && page > 1)
+                setPage(page - 1);
+            else load();
         } catch (failure) {
             setModal(null);
             notify(failure.message, "error");
@@ -234,6 +259,9 @@ export default function ResourcePage({ kind }) {
         config.addRole?.includes(user.Role) &&
         (kind !== "leaves" || Boolean(user.EmpID));
     const canReview = ["Admin", "HR", "Manager"].includes(user.Role);
+    const canDeleteEmployee =
+        kind === "employees" &&
+        ["Admin", "HR"].includes(user.Role);
     return (
         <section className="page-stack">
             <PageHeading
@@ -382,15 +410,32 @@ export default function ResourcePage({ kind }) {
                                                         Cancel
                                                     </button>
                                                 )}
-                                            {kind === "employees" && canAdd && (
-                                                <button
-                                                    className="button button-small button-secondary"
-                                                    onClick={() =>
-                                                        action("edit", row)
-                                                    }
-                                                >
-                                                    Edit
-                                                </button>
+                                            {kind === "employees" && (
+                                                <>
+                                                    <button
+                                                        className="button button-small button-secondary"
+                                                        onClick={() => action("employee-detail", row)}
+                                                    >
+                                                        View
+                                                    </button>
+                                                    {canAdd && (
+                                                        <button
+                                                            className="button button-small button-secondary"
+                                                            onClick={() => action("edit", row)}
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                    )}
+                                                    {canDeleteEmployee &&
+                                                        (!user.EmpID || Number(row.EmpID) !== Number(user.EmpID)) && (
+                                                            <button
+                                                                className="button button-small button-danger"
+                                                                onClick={() => action("delete-employee", row)}
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        )}
+                                                </>
                                             )}
                                             {kind === "users" &&
                                                 user.Role === "Admin" && (
@@ -520,6 +565,19 @@ export default function ResourcePage({ kind }) {
                     values={modal.values}
                     onClose={() => setModal(null)}
                     onConfirm={confirmAction}
+                />
+            )}
+            {detailLoading && (
+                <div className="modal-backdrop">
+                    <div className="modal modal-narrow state-box" role="status">
+                        <span className="spinner" /> Loading employee details…
+                    </div>
+                </div>
+            )}
+            {employeeDetail && (
+                <EmployeeDetailModal
+                    employee={employeeDetail}
+                    onClose={() => setEmployeeDetail(null)}
                 />
             )}
         </section>

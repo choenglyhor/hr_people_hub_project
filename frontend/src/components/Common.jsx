@@ -6,6 +6,7 @@ export const tables = {
             "Employee records, reporting lines, and compensation history.",
         endpoint: "/employees",
         columns: [
+            ["EmpID", "Employee ID", "employeeId"],
             ["FullName", "Employee"],
             ["JobTitle", "Job title"],
             ["DeptName", "Department"],
@@ -314,13 +315,17 @@ export function ConfirmModal({ kind, row, values, onClose, onConfirm }) {
                       "Activate this account?",
                       "The user will be able to sign in again.",
                   ],
+        "employee-delete": () => [
+            `Remove ${row?.FullName || "this employee"} from the directory?`,
+            "The employee record will be archived, related history preserved, and any linked sign-in account deactivated.",
+        ],
     };
     const [title, description] = descriptions[kind]?.() || [
         "Confirm this action?",
         "This change will be recorded.",
     ];
     const destructive =
-        ["reject", "cancel"].includes(kind) ||
+        ["reject", "cancel", "employee-delete"].includes(kind) ||
         (kind === "active" && row?.IsActive);
     const confirmLabel =
         {
@@ -329,6 +334,7 @@ export function ConfirmModal({ kind, row, values, onClose, onConfirm }) {
             reject: "Reject leave",
             cancel: "Cancel leave",
             active: row?.IsActive ? "Deactivate account" : "Activate account",
+            "employee-delete": "Delete employee",
         }[kind] || "Confirm";
     return (
         <div className="modal-backdrop">
@@ -366,6 +372,34 @@ export function ConfirmModal({ kind, row, values, onClose, onConfirm }) {
                         {confirmLabel}
                     </button>
                 </div>
+            </section>
+        </div>
+    );
+}
+
+export function EmployeeDetailModal({ employee, onClose }) {
+    const details = [
+        ["Job title", renderValue(employee.JobTitle)],
+        ["Department", renderValue(employee.DeptName)],
+        ["Manager", renderValue(employee.ManagerName)],
+        ["Email", renderValue(employee.Email)],
+        ["Phone", renderValue(employee.Phone)],
+        ["Hire date", renderValue(employee.HireDate, "date")],
+        ["Leave balance", employee.LeaveBalance == null ? renderValue(null) : `${employee.LeaveBalance} days`],
+    ];
+
+    return (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+            <section className="modal employee-detail-modal" role="dialog" aria-modal="true" aria-labelledby="employee-detail-title">
+                <div className="modal-heading employee-summary-heading">
+                    <div><p className="eyebrow">EMPLOYEE SUMMARY</p><h2 id="employee-detail-title">{employee.FullName}</h2><span className="employee-summary-id">{renderValue(employee.EmpID, "employeeId")}</span></div>
+                    {renderValue(employee.Status, "status")}
+                    <button className="icon-button" onClick={onClose} aria-label="Close">×</button>
+                </div>
+                <div className="employee-details-grid">
+                    {details.map(([label, value]) => <div className="employee-detail-item" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+                </div>
+                <div className="modal-footer"><button className="button button-secondary" onClick={onClose}>Close</button></div>
             </section>
         </div>
     );
@@ -685,6 +719,8 @@ export function userFields() {
 export function renderValue(value, format, row) {
     if (value === null || value === undefined || value === "")
         return <span className="muted">—</span>;
+    if (format === "employeeId")
+        return `EMP-${String(value).padStart(4, "0")}`;
     if (format === "money") return money(value);
     if (format === "date") return formatDate(value);
     if (format === "datetime") return formatDate(value, true);

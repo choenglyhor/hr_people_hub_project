@@ -21,6 +21,8 @@ class EmployeeController extends Controller
                 $q->where('FullName', 'like', '%' . $search . '%')
                     ->orWhere('Email', 'like', '%' . $search . '%')
                     ->orWhere('JobTitle', 'like', '%' . $search . '%');
+                $idSearch = preg_replace('/^EMP[-#]?/i', '', $search);
+                if ($idSearch !== '' && ctype_digit($idSearch)) $q->orWhere('EmpID', (int) $idSearch);
             });
         }
         foreach (['DeptID', 'Status'] as $filter) {
@@ -94,6 +96,24 @@ class EmployeeController extends Controller
         }
 
         return response()->json(['employee' => $employee->fresh()->load(['department', 'manager'])]);
+    }
+
+    public function destroy(Request $request, int $id)
+    {
+        $employee = Employee::findOrFail($id);
+        abort_if((int) $request->user()->EmpID === (int) $employee->EmpID, 422, 'You cannot delete your own employee record.');
+
+        DB::transaction(function () use ($employee) {
+            $account = $employee->user()->first();
+            if ($account) {
+                $account->IsActive = false;
+                $account->save();
+                $account->tokens()->delete();
+            }
+            $employee->delete();
+        });
+
+        return response()->json(['message' => 'Employee removed from the directory. Related history was preserved.']);
     }
 
     public function salaryHistory(Request $request, int $id)

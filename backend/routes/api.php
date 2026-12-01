@@ -29,6 +29,7 @@ Route::middleware(['auth:sanctum', 'active', \App\Http\Middleware\SetSqlServerSe
         Route::middleware('role:Admin,HR')->group(function () {
             Route::post('/employees', [EmployeeController::class, 'store']);
             Route::put('/employees/{id}', [EmployeeController::class, 'update'])->whereNumber('id');
+            Route::delete('/employees/{id}', [EmployeeController::class, 'destroy'])->whereNumber('id');
             Route::get('/audit-logs', [PortalController::class, 'auditLogs']);
         });
 
