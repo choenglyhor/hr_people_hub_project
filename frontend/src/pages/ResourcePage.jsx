@@ -24,6 +24,13 @@ export default function ResourcePage({ kind }) {
     const [searchParams, setSearchParams] = useSearchParams();
     const routeSearch = searchParams.get("search") || "";
     const config = tables[kind];
+    const hasActions = [
+        "employees",
+        "leaves",
+        "users",
+        "payroll",
+        "payslips",
+    ].includes(kind);
     const [result, setResult] = useState(null);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
@@ -329,7 +336,9 @@ export default function ResourcePage({ kind }) {
                                     {config.columns.map(([key, label]) => (
                                         <th key={key}>{label}</th>
                                     ))}
-                                    <th className="actions-column">Actions</th>
+                                    {hasActions && (
+                                        <th className="actions-column">Actions</th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -360,152 +369,156 @@ export default function ResourcePage({ kind }) {
                                                 </td>
                                             ),
                                         )}
-                                        <td className="row-actions">
-                                            {kind === "leaves" &&
-                                                canReview &&
-                                                Number(row.EmpID) !==
-                                                    Number(user.EmpID) &&
-                                                row.Status === "Pending" && (
-                                                    <>
-                                                        <button
-                                                            className="button button-small button-success"
-                                                            onClick={() =>
-                                                                action(
-                                                                    "approve",
-                                                                    row,
-                                                                )
-                                                            }
-                                                        >
-                                                            Approve
-                                                        </button>
-                                                        <button
-                                                            className="button button-small button-danger"
-                                                            onClick={() =>
-                                                                action(
-                                                                    "reject",
-                                                                    row,
-                                                                )
-                                                            }
-                                                        >
-                                                            Reject
-                                                        </button>
-                                                    </>
-                                                )}
-                                            {kind === "leaves" &&
-                                                Number(row.EmpID) ===
-                                                    Number(user.EmpID) &&
-                                                [
-                                                    "Pending",
-                                                    "Approved",
-                                                ].includes(row.Status) && (
-                                                    <button
-                                                        className="button button-small button-secondary"
-                                                        onClick={() =>
-                                                            action(
-                                                                "cancel",
-                                                                row,
-                                                            )
-                                                        }
-                                                    >
-                                                        Cancel
-                                                    </button>
-                                                )}
-                                            {kind === "employees" && (
-                                                <>
-                                                    <button
-                                                        className="button button-small button-secondary"
-                                                        onClick={() => action("employee-detail", row)}
-                                                    >
-                                                        View
-                                                    </button>
-                                                    {canAdd && (
-                                                        <button
-                                                            className="button button-small button-secondary"
-                                                            onClick={() => action("edit", row)}
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                    )}
-                                                    {canDeleteEmployee &&
-                                                        (!user.EmpID || Number(row.EmpID) !== Number(user.EmpID)) && (
-                                                            <button
-                                                                className="button button-small button-danger"
-                                                                onClick={() => action("delete-employee", row)}
-                                                            >
-                                                                Delete
-                                                            </button>
+                                        {hasActions && (
+                                            <td className="actions-cell">
+                                                <div className="row-actions">
+                                                    {kind === "leaves" &&
+                                                        canReview &&
+                                                        Number(row.EmpID) !==
+                                                            Number(user.EmpID) &&
+                                                        row.Status === "Pending" && (
+                                                            <>
+                                                                <button
+                                                                    className="button button-small button-success"
+                                                                    onClick={() =>
+                                                                        action(
+                                                                            "approve",
+                                                                            row,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Approve
+                                                                </button>
+                                                                <button
+                                                                    className="button button-small button-danger"
+                                                                    onClick={() =>
+                                                                        action(
+                                                                            "reject",
+                                                                            row,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Reject
+                                                                </button>
+                                                            </>
                                                         )}
-                                                </>
-                                            )}
-                                            {kind === "users" &&
-                                                user.Role === "Admin" && (
-                                                    <button
-                                                        className={`button button-small ${row.IsActive ? "button-danger" : "button-success"}`}
-                                                        onClick={() =>
-                                                            action(
-                                                                "active",
-                                                                row,
-                                                            )
-                                                        }
-                                                    >
-                                                        {row.IsActive
-                                                            ? "Deactivate"
-                                                            : "Activate"}
-                                                    </button>
-                                                )}
-                                            {kind === "payroll" &&
-                                                ["Admin", "HR"].includes(
-                                                    user.Role,
-                                                ) && (
-                                                    <>
-                                                        <button
-                                                            className="button button-small button-secondary"
-                                                            onClick={() =>
-                                                                action(
-                                                                    "payroll-detail",
-                                                                    row,
-                                                                )
-                                                            }
-                                                        >
-                                                            Payslips
-                                                        </button>
-                                                        {user.Role ===
-                                                            "Admin" && (
+                                                    {kind === "leaves" &&
+                                                        Number(row.EmpID) ===
+                                                            Number(user.EmpID) &&
+                                                        [
+                                                            "Pending",
+                                                            "Approved",
+                                                        ].includes(row.Status) && (
                                                             <button
-                                                                className={`button button-small ${row.Status === "Locked" ? "button-secondary" : "button-primary"}`}
+                                                                className="button button-small button-secondary"
                                                                 onClick={() =>
                                                                     action(
-                                                                        row.Status ===
-                                                                            "Locked"
-                                                                            ? "unlock"
-                                                                            : "lock",
+                                                                        "cancel",
                                                                         row,
                                                                     )
                                                                 }
                                                             >
-                                                                {row.Status ===
-                                                                "Locked"
-                                                                    ? "Unlock"
-                                                                    : "Lock"}
+                                                                Cancel
                                                             </button>
                                                         )}
-                                                    </>
-                                                )}
-                                            {kind === "payslips" &&
-                                                row.PayrollID && (
-                                                    <button
-                                                        className="button button-small button-secondary"
-                                                        onClick={() =>
-                                                            action(
-                                                                "payslip",
-                                                                row,
-                                                            )
-                                                        }
-                                                    >
-                                                        View payslip
-                                                    </button>
-                                                )}
-                                        </td>
+                                                    {kind === "employees" && (
+                                                        <>
+                                                            <button
+                                                                className="button button-small button-secondary"
+                                                                onClick={() => action("employee-detail", row)}
+                                                            >
+                                                                View
+                                                            </button>
+                                                            {canAdd && (
+                                                                <button
+                                                                    className="button button-small button-secondary"
+                                                                    onClick={() => action("edit", row)}
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                            )}
+                                                            {canDeleteEmployee &&
+                                                                (!user.EmpID || Number(row.EmpID) !== Number(user.EmpID)) && (
+                                                                    <button
+                                                                        className="button button-small button-danger"
+                                                                        onClick={() => action("delete-employee", row)}
+                                                                    >
+                                                                        Delete
+                                                                    </button>
+                                                                )}
+                                                        </>
+                                                    )}
+                                                    {kind === "users" &&
+                                                        user.Role === "Admin" && (
+                                                            <button
+                                                                className={`button button-small ${row.IsActive ? "button-danger" : "button-success"}`}
+                                                                onClick={() =>
+                                                                    action(
+                                                                        "active",
+                                                                        row,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {row.IsActive
+                                                                    ? "Deactivate"
+                                                                    : "Activate"}
+                                                            </button>
+                                                        )}
+                                                    {kind === "payroll" &&
+                                                        ["Admin", "HR"].includes(
+                                                            user.Role,
+                                                        ) && (
+                                                            <>
+                                                                <button
+                                                                    className="button button-small button-secondary"
+                                                                    onClick={() =>
+                                                                        action(
+                                                                            "payroll-detail",
+                                                                            row,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Payslips
+                                                                </button>
+                                                                {user.Role ===
+                                                                    "Admin" && (
+                                                                    <button
+                                                                        className={`button button-small ${row.Status === "Locked" ? "button-secondary" : "button-primary"}`}
+                                                                        onClick={() =>
+                                                                            action(
+                                                                                row.Status ===
+                                                                                    "Locked"
+                                                                                    ? "unlock"
+                                                                                    : "lock",
+                                                                                row,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        {row.Status ===
+                                                                        "Locked"
+                                                                            ? "Unlock"
+                                                                            : "Lock"}
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    {kind === "payslips" &&
+                                                        row.PayrollID && (
+                                                            <button
+                                                                className="button button-small button-secondary"
+                                                                onClick={() =>
+                                                                    action(
+                                                                        "payslip",
+                                                                        row,
+                                                                    )
+                                                                }
+                                                            >
+                                                                View payslip
+                                                            </button>
+                                                        )}
+                                                </div>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>

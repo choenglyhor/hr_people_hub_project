@@ -5,6 +5,7 @@ PeopleHub is a Year 3 HR and payroll portal built around SQL Server business rul
 ## Stack
 
 - SQL Server and T-SQL are the source of truth for the schema, payroll rules, leave balance rules, auditing, and payroll locking.
+- Microsoft SQL Server is the only supported application database; the project contains no SQLite database or fallback connection.
 - Laravel 11 provides API business logic, Sanctum bearer tokens, validation, policies, and role middleware for database requests.
 - React 18, Vite, React Router, Tailwind CSS v4, and `fetch` provide the UI and page styling.
 - The schema is installed with `database/schema.sql`; Laravel migrations are not used for PeopleHub tables.
@@ -29,11 +30,12 @@ API authorization is enforced server-side. The React sidebar only hides pages th
 | Requirement | Files |
 |---|---|
 | 3NF tables, keys, checks, indexes, SQL functions, payroll procedures, triggers, and views | `database/schema.sql` |
-| Three departments, demo accounts, managers and staff, attendance, holidays, tax bands, and all leave statuses | `database/seed.sql` |
+| Default departments, payroll configuration, leave types, holidays, and tax bands; no people or transactions | `database/seed.sql` |
 | Database behavior checks and API authorization smoke-check instructions | `database/tests.sql`, `backend/tests/Feature/ApiAuthorizationTest.php` |
 | Bearer login, password change, throttling, and token revocation | `backend/app/Http/Controllers/Api/AuthController.php`, `backend/app/Http/Middleware/EnsureActiveAccount.php` |
 | Role checks and salary, leave, payroll, and user policies | `backend/app/Policies/`, `backend/app/Http/Middleware/RoleMiddleware.php` |
 | SQL Server user context for trigger audit attribution | `backend/app/Http/Middleware/SetSqlServerSessionContext.php` |
+| Secure first administrator setup using a password prompt and SQL Server only | `backend/app/Console/Commands/CreateAdminUser.php` |
 | REST endpoints | `backend/routes/api.php`, `backend/app/Http/Controllers/Api/` |
 | Login, password, dashboard, employee, attendance, leave, payroll, payslip, and profile screens | `frontend/src/pages/` |
 | Shared navigation, dialogs, form fields, and page layout | `frontend/src/layout/ProtectedLayout.jsx`, `frontend/src/components/Common.jsx` |
@@ -114,22 +116,29 @@ The shared navigation opens `/logout`, which revokes the API token, displays a s
    sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -d HR_PeopleHub -i ".\database\fix_sanctum_tokens.sql"
    ```
 
-   If demo users seeded with an older release cannot sign in with the temporary password, repair only accounts that still have the old seed hash and are marked for a first password change:
+   If an existing database still contains the old `@peoplehub.test` demo/test records, remove those rows while preserving other employee data:
 
    ```powershell
-   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -d HR_PeopleHub -i ".\database\fix_demo_passwords.sql"
+   sqlcmd -b -I -S "(localdb)\MSSQLLocalDB" -E -C -d HR_PeopleHub -i ".\database\remove_seeded_test_data.sql"
    ```
 
    If the schema run fails on a brand-new install, it may leave a partial database. Delete that partial `HR_PeopleHub` database only if it contains no data you need, then run the schema and seed commands again. The schema script isn't a migration and can't be rerun over partially created tables.
 
-4. Start the backend in one terminal:
+4. Create the first administrator. The command asks for a username, email, and a new password; it stores only the password hash and refuses to run against a non-SQL Server connection:
+
+   ```powershell
+   Set-Location backend
+   php artisan peoplehub:create-admin
+   ```
+
+5. Start the backend in one terminal:
 
    ```powershell
    Set-Location backend
    php artisan serve
    ```
 
-5. Start the separate frontend in another terminal. Tailwind is installed with the frontend dependencies:
+6. Start the separate frontend in another terminal. Tailwind is installed with the frontend dependencies:
 
    ```powershell
    Set-Location frontend
@@ -143,25 +152,6 @@ The shared navigation opens `/logout`, which revokes the API token, displays a s
 
 From `frontend/`, run `npm run build`; Vite and the Tailwind plugin compile the page styles into `frontend/dist`. Serve that directory as the static frontend and route `/api` and `/avatars` to Laravel. If the API uses another origin, set `VITE_API_BASE_URL` before building.
 
-## Demo accounts
-
-All seeded accounts use the temporary password `password` and have `MustChangePassword` enabled. Sign in and choose a new password of at least 12 characters.
-
-| Username | Role | Linked employee |
-|---|---|---|
-| `admin` | Admin | None |
-| `hr` | HR | Harper Reed |
-| `manager1` | Manager | Jordan Lee |
-| `manager2` | Manager | Riley Morgan |
-| `staff1` | Staff | Avery Chen |
-| `staff2` | Staff | Noah Patel |
-| `staff3` | Staff | Mia Wilson |
-| `staff4` | Staff | Ethan Brown |
-| `staff5` | Staff | Sophia Davis |
-| `staff6` | Staff | Liam Garcia |
-
-The seed script assigns staff1–staff3 to manager1 and staff4–staff6 to manager2. HR, the managers, and staff have linked employee records.
-
 ## SQL business rules
 
 - `fn_WorkingDays` counts weekdays and subtracts active holidays. `fn_CalcIncomeTax` applies progressive tax bands. `fn_GetSalaryOn` resolves historical salary for a date.
@@ -172,7 +162,7 @@ The seed script assigns staff1–staff3 to manager1 and staff4–staff6 to manag
 
 ## Checks
 
-Run `database/tests.sql` after schema and seed installation to check proration, leave working days and balance transitions, overlap rejection, salary history, overtime approval, payroll totals, net pay flooring, and locked-run behavior. From `backend/`, run `php artisan test --filter=ApiAuthorizationTest` against the seeded SQL Server database for Staff salary isolation, manager report boundaries, HR payroll locking, and unauthenticated access.
+Run `database/tests.sql` after schema, seed, and administrator setup to check proration, leave working days and balance transitions, overlap rejection, salary history, overtime approval, payroll totals, net pay flooring, and locked-run behavior. The API authorization tests require a separate SQL Server test database with role-specific fixture users; no test users or records are seeded into the application database.
 
 Example API calls use JSON and bearer tokens:
 
