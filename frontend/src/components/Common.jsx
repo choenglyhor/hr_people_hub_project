@@ -779,7 +779,7 @@ export function money(value) {
     const amount = Number(value || 0);
     return new Intl.NumberFormat(undefined, {
         style: "currency",
-        currency: "CAD",
+        currency: "USD",
         minimumFractionDigits: 2,
     }).format(amount);
 }

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "deploy-app-to-azure": {
+      "commit": "5905d6500b24d6a40de7f62aadbb90ec92ff747a",
+      "computedHash": "521bcf913ce1ef706b95c6ae72188944e7c462c69ebb455de7365c5a5d018fba",
+      "skillPath": "plugins/microsoft-sql/skills/deploy-app-to-azure/SKILL.md",
+      "source": "microsoft/microsoft-sql",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { backendAssetUrl } from "../api/client.js";
 
 export function UserAvatar({ name, src, className = "" }) {
     const initial = (name || "U").trim().slice(0, 1).toUpperCase();
+    const avatarSrc = backendAssetUrl(src);
     return (
         <div
-            className={`avatar ${className} ${src ? "avatar-has-photo" : ""}`}
+            className={`avatar ${className} ${avatarSrc ? "avatar-has-photo" : ""}`}
             aria-label={`${name || "User"} profile photo`}
         >
-            {src && <img src={src} alt="" />}
+            {avatarSrc && <img src={avatarSrc} alt="" />}
             <span>{initial}</span>
         </div>
     );

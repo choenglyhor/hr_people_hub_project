@@ -1,11 +1,20 @@
 export const tokenKey = 'peoplehub-token';
+const defaultApiBase = import.meta.env.PROD
+  ? 'https://hr-people-hub-project.onrender.com/api'
+  : '/api';
+const apiBase = (import.meta.env.VITE_API_BASE_URL || defaultApiBase).replace(/\/$/, '');
+
+export function backendAssetUrl(path) {
+  if (!path) return null;
+  const backendRoot = new URL(apiBase, window.location.origin);
+  return new URL(path, backendRoot).toString();
+}
 
 export async function api(path, options = {}) {
   const token = localStorage.getItem(tokenKey);
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = { Accept: 'application/json', ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}), ...options.headers };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
   let response;
   try {
     response = await fetch(`${apiBase}${path}`, { ...options, headers });
